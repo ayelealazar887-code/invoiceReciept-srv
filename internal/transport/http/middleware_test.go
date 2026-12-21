@@ -13,8 +13,11 @@ func TestRateLimiterBlocksBurstOverflowAndRefills(t *testing.T) {
 	rl := NewRateLimiter(2, 2)
 	base := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 
-	if !rl.Allow("org:a", base) || !rl.Allow("org:a", base) {
-		t.Fatal("expected initial burst of 2 to be allowed")
+	if !rl.Allow("org:a", base) {
+		t.Fatal("expected 1st request in burst to be allowed")
+	}
+	if !rl.Allow("org:a", base) {
+		t.Fatal("expected 2nd request in burst to be allowed")
 	}
 	if rl.Allow("org:a", base) {
 		t.Fatal("expected 3rd immediate request to be rejected")

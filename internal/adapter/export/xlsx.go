@@ -25,7 +25,7 @@ func (e *XLSXExporter) FileExtension() string { return "xlsx" }
 
 func (e *XLSXExporter) Write(ctx context.Context, docs []*domain.Document, w io.Writer) error {
 	f := excelize.NewFile()
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	const docSheet = "Documents"
 	const lineSheet = "Line Items"

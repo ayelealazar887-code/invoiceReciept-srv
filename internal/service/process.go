@@ -142,7 +142,7 @@ func (s *ProcessService) Process(ctx context.Context, in ProcessInput) error {
 	if err != nil {
 		return s.handleFailure(ctx, in, attemptCount, nil, fmt.Errorf("read stored file: %w", err))
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 
 	fileBytes, err := io.ReadAll(rc)
 	if err != nil {

@@ -77,7 +77,7 @@ func TestXLSXExporter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open xlsx: %v", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	docRows, err := f.GetRows("Documents")
 	if err != nil || len(docRows) != 2 {

@@ -42,7 +42,7 @@ func (h *Handlers) Upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_INPUT", "multipart field 'file' is required")
 		return
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	doc, err := h.upload.Upload(r.Context(), service.UploadInput{
 		OrganizationID: orgID,

@@ -435,7 +435,7 @@ func TestVerticalSliceUploadToExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open exported xlsx: %v", err)
 	}
-	defer wb.Close()
+	defer func() { _ = wb.Close() }()
 	sheetRows, err := wb.GetRows("Documents")
 	if err != nil || len(sheetRows) != 2 {
 		t.Fatalf("expected 2 Documents rows in xlsx, got %d (err=%v)", len(sheetRows), err)
