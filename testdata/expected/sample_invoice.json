@@ -1,0 +1,29 @@
+{
+  "kind": "invoice",
+  "currency": "USD",
+  "vendor_name": "Acme Cloud Hosting",
+  "vendor_tax_id": "US-12-3456789",
+  "invoice_number": "INV-2026-0001",
+  "issue_date": "2026-12-01",
+  "due_date": "2026-12-31",
+  "subtotal_minor": 12500,
+  "tax_minor": 1000,
+  "discount_minor": 0,
+  "total_minor": 13500,
+  "line_items": [
+    {
+      "description": "Compute instance (hours)",
+      "quantity": "100",
+      "unit_price_minor": 100,
+      "tax_minor": 800,
+      "amount_minor": 10000
+    },
+    {
+      "description": "Object storage (GB-month)",
+      "quantity": "250",
+      "unit_price_minor": 10,
+      "tax_minor": 200,
+      "amount_minor": 2500
+    }
+  ]
+}

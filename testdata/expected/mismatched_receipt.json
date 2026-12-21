@@ -1,0 +1,22 @@
+{
+  "kind": "receipt",
+  "currency": "EUR",
+  "vendor_name": "City Espresso Bar",
+  "vendor_tax_id": null,
+  "invoice_number": "RCP-8842",
+  "issue_date": "2026-12-10",
+  "due_date": null,
+  "subtotal_minor": 1000,
+  "tax_minor": 200,
+  "discount_minor": 0,
+  "total_minor": 1300,
+  "line_items": [
+    {
+      "description": "Latte",
+      "quantity": "2",
+      "unit_price_minor": 500,
+      "tax_minor": 200,
+      "amount_minor": 1000
+    }
+  ]
+}

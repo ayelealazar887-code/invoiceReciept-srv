@@ -1,0 +1,87 @@
+# Development overrides (auto-loaded by `docker compose up`).
+# DO NOT use this file in production.
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  storage:
+    environment:
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001" # MinIO web console (dev only)
+
+  storage-init:
+    environment:
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+
+  migrate:
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-documents}?sslmode=disable
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    entrypoint: ["air", "-c", ".air.toml"]
+    volumes:
+      - .:/src
+      - go_mod_cache:/go/pkg/mod
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: debug
+      AUTO_MIGRATE: "true"
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-documents}?sslmode=disable
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: dev@localhost
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    entrypoint: ["go", "run", "./cmd/worker"]
+    volumes:
+      - .:/src
+      - go_mod_cache:/go/pkg/mod
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: debug
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-documents}?sslmode=disable
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: dev@localhost
+    depends_on:
+      storage-init:
+        condition: service_completed_successfully
+
+  # Local email sink (dev only): SMTP on :1025, web inbox on :8025.
+  mailpit:
+    image: axllent/mailpit:v1.22
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - backend
+
+  web:
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+
+volumes:
+  go_mod_cache:

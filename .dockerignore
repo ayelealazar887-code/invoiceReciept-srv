@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+!.env.prod.example
+secrets/
+backups/
+tmp/
+testdata/
+docs/
+scripts/
+*.md
+*.log

@@ -1,0 +1,226 @@
+# Production overrides for a single Linux server.
+# Run explicitly with:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+#
+# Only Caddy exposes ports (80, 443). Postgres, storage, API, worker, and web stay private.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+    compress: "true"
+
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+    logging: *default-logging
+    networks:
+      - public
+      - app_internal
+
+  postgres:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+    logging: *default-logging
+    networks:
+      - backend_private # internal: true — unreachable from outside or Caddy
+
+  storage:
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/s3_secret_key
+    secrets:
+      - s3_secret_key
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    logging: *default-logging
+    networks:
+      - backend_private
+
+  storage-init:
+    secrets:
+      - s3_secret_key
+    logging: *default-logging
+    networks:
+      - backend_private
+
+  # Run manually as a one-off step before starting new api/worker versions:
+  #   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod run --rm migrate
+  migrate:
+    profiles: ["ops"]
+    restart: "no"
+    environment:
+      APP_ENV: production
+      DATABASE_URL_FILE: /run/secrets/database_url
+    secrets:
+      - database_url
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    networks:
+      - backend_private
+
+  api:
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      AUTO_MIGRATE: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL_FILE: /run/secrets/database_url
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      ERROR_WEBHOOK_URL_FILE: /run/secrets/error_webhook_url
+      # Real SMTP provider (configured in .env.prod)
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:?SMTP_USER is required}
+      SMTP_FROM: ${SMTP_FROM:?SMTP_FROM is required}
+      # External signed download endpoint (if exposed via dedicated S3/R2 bucket or Caddy proxy)
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:?S3_PUBLIC_ENDPOINT is required}
+    secrets:
+      - database_url
+      - s3_secret_key
+      - smtp_password
+      - error_webhook_url
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+    logging: *default-logging
+    networks:
+      - app_internal
+      - backend_private
+
+  worker:
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      AUTO_MIGRATE: "false"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL_FILE: /run/secrets/database_url
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      ERROR_WEBHOOK_URL_FILE: /run/secrets/error_webhook_url
+      LLM_PROVIDER: ${LLM_PROVIDER:?LLM_PROVIDER is required}
+      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:?SMTP_USER is required}
+      SMTP_FROM: ${SMTP_FROM:?SMTP_FROM is required}
+    secrets:
+      - database_url
+      - s3_secret_key
+      - smtp_password
+      - error_webhook_url
+    healthcheck:
+      # Confirm process is running; add HTTP probe if metrics/health port is added later.
+      test: ["CMD-SHELL", "pidof worker > /dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:size=64M,noexec,nosuid
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
+    logging: *default-logging
+    networks:
+      - backend_private
+      - outbound # needed for external LLM API & SMTP calls
+
+  web:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *default-logging
+    networks:
+      - app_internal
+
+secrets:
+  postgres_password:
+    file: ${SECRETS_DIR:-./secrets}/postgres_password
+  database_url:
+    file: ${SECRETS_DIR:-./secrets}/database_url
+  s3_secret_key:
+    file: ${SECRETS_DIR:-./secrets}/s3_secret_key
+  smtp_password:
+    file: ${SECRETS_DIR:-./secrets}/smtp_password
+  error_webhook_url:
+    file: ${SECRETS_DIR:-./secrets}/error_webhook_url
+
+volumes:
+  caddy_data:
+  caddy_config:
+  caddy_logs:
+
+networks:
+  public:
+  outbound:
+  app_internal:
+    internal: true
+  backend_private:
+    internal: true
